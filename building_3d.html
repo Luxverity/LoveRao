@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>青岛市三维建筑渲染</title>
+
+  <!-- Mapbox GL JS -->
+  <script src="https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.js"></script>
+  <link href="https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.css" rel="stylesheet" />
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'SimSun', 'Times New Roman', 'Times', serif;
+      background: #0a0f1e;
+      overflow: hidden;
+    }
+
+    #map { width: 100vw; height: 100vh; }
+
+    /* ── 标题栏 ── */
+    #title-bar {
+      position: absolute;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      background: rgba(6, 12, 28, 0.82);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(100, 160, 220, 0.20);
+      border-radius: 2px;
+      padding: 8px 32px;
+      color: #a8ccee;
+      font-family: 'SimSun', serif;
+      font-size: 15px;
+      font-weight: bold;
+      letter-spacing: 4px;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    /* ── 左侧统计面板 ── */
+    #stats-panel {
+      position: absolute;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 272px;
+      z-index: 10;
+      background: rgba(6, 12, 28, 0.95);
+      border-right: 1px solid rgba(100, 160, 220, 0.14);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── 面板头部 ── */
+    #stats-panel .panel-header {
+      padding: 20px 20px 16px;
+      border-bottom: 1px solid rgba(100, 160, 220, 0.10);
+      flex-shrink: 0;
+    }
+
+    #stats-panel .panel-header .title-cn {
+      font-family: 'SimSun', serif;
+      font-size: 15px;
+      color: #a8ccee;
+      letter-spacing: 3px;
+      font-weight: bold;
+    }
+
+    #stats-panel .panel-header .title-en {
+      font-family: 'Times New Roman', serif;
+      font-size: 9px;
+      color: rgba(100, 160, 220, 0.35);
+      letter-spacing: 2px;
+      margin-top: 4px;
+    }
+
+    #stats-panel .panel-header .title-divider {
+      width: 32px;
+      height: 1px;
+      background: rgba(100, 160, 220, 0.25);
+      margin-top: 8px;
+    }
+
+    /* ── 面板主体滚动区 ── */
+    #stats-panel .panel-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 0;
+    }
+
+    #stats-panel .panel-body::-webkit-scrollbar {
+      width: 2px;
+    }
+
+    #stats-panel .panel-body::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    #stats-panel .panel-body::-webkit-scrollbar-thumb {
+      background: rgba(100, 160, 220, 0.12);
+    }
+
+    /* ── 区块 ── */
+    .section-block {
+      padding: 14px 18px 12px;
+      border-bottom: 1px solid rgba(100, 160, 220, 0.06);
+    }
+
+    .section-block:last-child {
+      border-bottom: none;
+    }
+
+    .section-label {
+      font-family: 'SimSun', serif;
+      font-size: 10px;
+      color: rgba(100, 160, 220, 0.40);
+      letter-spacing: 2px;
+      margin-bottom: 10px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(100, 160, 220, 0.08);
+    }
+
+    /* ── 总览数字 ── */
+    .overview-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .stat-card {
+      background: rgba(100, 160, 220, 0.04);
+      border: 1px solid rgba(100, 160, 220, 0.08);
+      border-radius: 1px;
+      padding: 10px 10px 8px;
+      text-align: center;
+      position: relative;
+    }
+
+    .stat-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 1px;
+      background: rgba(100, 160, 220, 0.18);
+    }
+
+    .stat-card .s-value {
+      font-family: 'SimSun', serif;
+      font-size: 20px;
+      color: #a8ccee;
+      line-height: 1;
+      font-weight: normal;
+      letter-spacing: -0.5px;
+    }
+
+    .stat-card .s-unit {
+      font-family: 'SimSun', serif;
+      font-size: 10px;
+      color: rgba(100, 160, 220, 0.40);
+      margin-top: 2px;
+    }
+
+    .stat-card .s-label {
+      font-family: 'SimSun', serif;
+      font-size: 10px;
+      color: rgba(100, 160, 220, 0.40);
+      margin-top: 5px;
+      letter-spacing: 1px;
+    }
+
+    /* ── 高度分布柱状图 ── */
+    .bar-chart {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+
+    .bar-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 22px;
+      line-height: 22px;
+    }
+
+    .bar-row .bar-label {
+      font-family: 'SimSun', serif;
+      font-size: 10px;
+      color: rgba(160, 190, 220, 0.55);
+      width: 54px;
+      flex-shrink: 0;
+      text-align: right;
+    }
+
+    .bar-row .bar-track {
+      flex: 1;
+      height: 6px;
+      background: rgba(100, 160, 220, 0.08);
+      border-radius: 3px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+    }
+
+    .bar-row .bar-fill {
+      height: 6px;
+      border-radius: 3px;
+      transition: width 1s ease;
+    }
+
+    .bar-row .bar-count {
+      font-family: 'SimSun', serif;
+      font-size: 9px;
+      color: rgba(160, 190, 220, 0.40);
+      width: 42px;
+      flex-shrink: 0;
+      text-align: right;
+    }
+
+    /* ── 分区横向条形图 ── */
+    .district-bars {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .db-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .db-row .db-name {
+      font-family: 'SimSun', serif;
+      font-size: 10px;
+      color: rgba(160, 190, 220, 0.80);
+      width: 40px;
+      flex-shrink: 0;
+      text-align: right;
+      letter-spacing: 0.5px;
+    }
+
+    .db-row .db-track {
+      flex: 1;
+      height: 10px;
+      background: rgba(100, 160, 220, 0.08);
+      border-radius: 5px;
+      overflow: hidden;
+    }
+
+    .db-row .db-fill {
+      height: 100%;
+      border-radius: 5px;
+      transition: width 1.2s ease;
+    }
+
+    .db-row .db-val {
+      font-family: 'SimSun', serif;
+      font-size: 9px;
+      color: rgba(160, 190, 220, 0.45);
+      width: 30px;
+      flex-shrink: 0;
+      text-align: right;
+    }
+
+    /* ── 建筑数量占比饼图 ── */
+    .pie-wrap {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .pie-chart {
+      position: relative;
+      width: 84px;
+      height: 84px;
+      flex-shrink: 0;
+    }
+
+    .pie-chart svg {
+      transform: rotate(-90deg);
+    }
+
+    .pie-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .pie-center .pc-num {
+      font-family: 'SimSun', serif;
+      font-size: 15px;
+      color: #a8ccee;
+      line-height: 1;
+    }
+
+    .pie-center .pc-text {
+      font-family: 'SimSun', serif;
+      font-size: 9px;
+      color: rgba(100, 160, 220, 0.40);
+      margin-top: 3px;
+      letter-spacing: 1px;
+    }
+
+    .pie-legend {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .pie-legend-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-family: 'SimSun', serif;
+      font-size: 10px;
+      color: rgba(160, 190, 220, 0.65);
+    }
+
+    .pie-legend-item .pl-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 0;
+      flex-shrink: 0;
+    }
+
+    .pie-legend-item .pl-pct {
+      margin-left: auto;
+      font-family: 'SimSun', serif;
+      font-size: 9px;
+      color: rgba(100, 160, 220, 0.40);
+    }
+
+    /* ── 图层开关 ── */
+    .layer-toggles {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .toggle-row .t-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 0;
+      flex-shrink: 0;
+    }
+
+    .toggle-row .t-label {
+      font-family: 'SimSun', serif;
+      font-size: 11px;
+      color: rgba(160, 190, 220, 0.70);
+      flex: 1;
+      letter-spacing: 1px;
+    }
+
+    .toggle-row .t-switch {
+      position: relative;
+      width: 30px;
+      height: 14px;
+      border-radius: 7px;
+      background: rgba(100, 160, 220, 0.08);
+      border: 1px solid rgba(100, 160, 220, 0.14);
+      cursor: pointer;
+      transition: background 0.2s;
+      flex-shrink: 0;
+    }
+
+    .toggle-row .t-switch::after {
+      content: '';
+      position: absolute;
+      top: 1px;
+      left: 1px;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: rgba(100, 160, 220, 0.30);
+      transition: left 0.2s, background 0.2s;
+    }
+
+    .toggle-row .t-switch.on {
+      background: rgba(100, 160, 220, 0.12);
+      border-color: rgba(100, 160, 220, 0.25);
+    }
+
+    .toggle-row .t-switch.on::after {
+      left: 17px;
+      background: #a8ccee;
+    }
+
+    /* ── 加载遮罩 ── */
+    #loading {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      background: #060c1c;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      transition: opacity 0.6s;
+    }
+
+    #loading.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .spinner {
+      width: 36px;
+      height: 36px;
+      border: 1px solid rgba(100, 160, 220, 0.08);
+      border-top-color: rgba(100, 160, 220, 0.40);
+      border-radius: 50%;
+      animation: spin 1.0s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #loading p {
+      font-family: 'SimSun', serif;
+      color: rgba(100, 160, 220, 0.40);
+      font-size: 12px;
+      letter-spacing: 2px;
+    }
+  </style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="spinner"></div>
+  <p>正在加载青岛市建筑数据…</p>
+</div>
+
+<div id="title-bar">青岛市三维建筑渲染</div>
+
+<div id="stats-panel">
+  <div class="panel-header">
+    <div class="title-cn">青岛市建筑统计</div>
+    <div class="title-en"></div>
+    <div class="title-divider"></div>
+  </div>
+
+  <div class="panel-body">
+    <!-- 总体概况 -->
+    <div class="section-block">
+      <div class="section-label">总  览</div>
+      <div class="overview-grid">
+        <div class="stat-card">
+          <div class="s-value" id="total-count">--</div>
+          <div class="s-label">建筑总数</div>
+        </div>
+        <div class="stat-card">
+          <div class="s-value" id="total-districts">--</div>
+          <div class="s-label">行政区域</div>
+        </div>
+        <div class="stat-card">
+          <div class="s-value" id="avg-height">--<span class="s-unit">m</span></div>
+          <div class="s-label">平均高度</div>
+        </div>
+        <div class="stat-card">
+          <div class="s-value" id="max-height">--<span class="s-unit">m</span></div>
+          <div class="s-label">最高建筑</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 高度分布 -->
+    <div class="section-block">
+      <div class="section-label">高度分布</div>
+      <div class="bar-chart" id="height-bars"></div>
+    </div>
+
+    <!-- 分区平均高度条形图 -->
+    <div class="section-block">
+      <div class="section-label">分区均高</div>
+      <div class="district-bars" id="district-bars"></div>
+    </div>
+
+    <!-- 建筑数量占比 -->
+    <div class="section-block">
+      <div class="section-label">各区占比</div>
+      <div class="pie-wrap" id="pie-wrap">
+        <div class="pie-chart" id="pie-chart">
+          <svg width="82" height="82" viewBox="0 0 84 84">
+            <circle cx="42" cy="42" r="33" fill="none" stroke="rgba(100,160,220,0.08)" stroke-width="9"/>
+          </svg>
+          <div class="pie-center">
+            <div class="pc-num" id="pie-center-num">--</div>
+            <div class="pc-text">栋</div>
+          </div>
+        </div>
+        <div class="pie-legend" id="pie-legend"></div>
+      </div>
+    </div>
+
+    <!-- 图层开关 -->
+    <div class="section-block">
+      <div class="section-label">图层开关</div>
+      <div class="layer-toggles">
+        <div class="toggle-row" id="toggle-3d" onclick="toggleLayer('3d')">
+          <span class="t-dot" style="background:#5B9BD5"></span>
+          <span class="t-label">建筑三维渲染</span>
+          <div class="t-switch on"></div>
+        </div>
+        <div class="toggle-row" id="toggle-boundary" onclick="toggleLayer('boundary')">
+          <span class="t-dot" style="background:#70AD47"></span>
+          <span class="t-label">行政区划边界</span>
+          <div class="t-switch on"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="map"></div>
+
+<script>
+  mapboxgl.accessToken = 'pk.eyJ1IjoicmFveHVxaWFuIiwiYSI6ImNtcTdheTVmZjA3eGEycnM1Yzg0eGJ0czUifQ.Put2sh-wmlowwWSwQYokxQ';
+
+  const map = new mapboxgl.Map({
+    container: 'map',
+    style: 'mapbox://styles/mapbox/dark-v11',
+    center: [120.38, 36.07],
+    zoom: 10.5,
+    pitch: 50,
+    bearing: -10,
+    antialias: true,
+    dragPan: true,
+  });
+
+  map.addControl(new mapboxgl.NavigationControl({ visualizePitch: true }), 'top-right');
+
+  let boundaryData = null;
+  let buildingData = null;
+  let loadCount = 0;
+  let layersBuilt = false;
+
+  // Pre-computed statistics (computed via Python on source data)
+  const STATS_DATA = {
+    total: 424512,
+    avgH: 18.0,
+    maxH: 369,
+    heightBuckets: [
+      { label: '0-50m',     count: 407666 },
+      { label: '50-100m',   count: 9012   },
+      { label: '100-150m',  count: 5304   },
+      { label: '150-200m',  count: 2337   },
+      { label: '>200m',     count: 193    },
+    ],
+    districts: [
+      { name: '即墨区', count: 76202, avgH: 14.8 },
+      { name: '李沧区', count: 69148, avgH: 19.5 },
+      { name: '黄岛区', count: 67613, avgH: 18.1 },
+      { name: '胶州市', count: 63025, avgH: 16.0 },
+      { name: '平度市', count: 38969, avgH: 14.9 },
+      { name: '崂山区', count: 30698, avgH: 16.6 },
+      { name: '市北区', count: 26787, avgH: 15.1 },
+      { name: '莱西市', count: 19356, avgH: 25.8 },
+      { name: '城阳区', count: 19257, avgH: 30.3 },
+      { name: '市南区', count: 9481,  avgH: 27.2 },
+    ],
+  };
+
+  const DISTRICT_COLORS = {
+    '即墨区': '#5B9BD5', '黄岛区': '#3A7FC1', '崂山区': '#2E6BA8',
+    '李沧区': '#7CB3E0', '城阳区': '#4A8BC2', '莱西市': '#1E5F8A',
+    '胶州市': '#6AAFE0', '平度市': '#85B8DC', '市南区': '#9ECAE1',
+    '市北区': '#4A90D9',
+  };
+
+  function checkReady() {
+    loadCount++;
+    if (loadCount >= 2 && !layersBuilt) {
+      layersBuilt = true;
+      const loading = document.getElementById('loading');
+      loading.classList.add('hidden');
+      setTimeout(() => loading.style.display = 'none', 650);
+      buildLayers();
+      computeStats();
+    }
+  }
+
+  map.on('load', () => {
+    fetch('./qingdao_building.geojson')
+      .then(r => r.json())
+      .then(d => { buildingData = d; checkReady(); })
+      .catch(e => { console.error(e); checkReady(); });
+
+    fetch('./qingdao_boundary.geojson')
+      .then(r => r.json())
+      .then(d => { boundaryData = d; checkReady(); })
+      .catch(e => { console.error(e); checkReady(); });
+  });
+
+  function buildLayers() {
+    map.addSource('boundary-src', { type: 'geojson', data: boundaryData });
+
+    map.addLayer({
+      id: 'boundary-fill',
+      type: 'fill',
+      source: 'boundary-src',
+      paint: {
+        'fill-color': [
+          'match', ['get', 'name'],
+          '即墨区', '#5B9BD5', '黄岛区', '#3A7FC1',
+          '崂山区', '#2E6BA8', '李沧区', '#7CB3E0',
+          '城阳区', '#4A8BC2', '莱西市', '#1E5F8A',
+          '胶州市', '#6AAFE0', '平度市', '#85B8DC',
+          '市南区', '#9ECAE1', '市北区', '#4A90D9',
+          '#4A8AC0',
+        ],
+        'fill-opacity': 0.10,
+      },
+    });
+
+    map.addLayer({
+      id: 'boundary-line',
+      type: 'line',
+      source: 'boundary-src',
+      paint: {
+        'line-color': [
+          'match', ['get', 'name'],
+          '即墨区', '#5B9BD5', '黄岛区', '#3A7FC1',
+          '崂山区', '#2E6BA8', '李沧区', '#7CB3E0',
+          '城阳区', '#4A8BC2', '莱西市', '#1E5F8A',
+          '胶州市', '#6AAFE0', '平度市', '#85B8DC',
+          '市南区', '#9ECAE1', '市北区', '#4A90D9',
+          '#4A8AC0',
+        ],
+        'line-width': 1.2,
+        'line-opacity': 0.6,
+      },
+    });
+
+    map.addLayer({
+      id: 'boundary-label',
+      type: 'symbol',
+      source: 'boundary-src',
+      layout: {
+        'text-field': ['get', 'name'],
+        'text-font': ['DIN Offc Pro Medium', 'Arial Unicode MS Regular'],
+        'text-size': 11,
+        'text-anchor': 'center',
+      },
+      paint: {
+        'text-color': '#a8ccee',
+        'text-halo-color': '#060c1c',
+        'text-halo-width': 1.2,
+        'text-opacity': 0.8,
+      },
+      minzoom: 9,
+    });
+
+    map.addSource('building-src', { type: 'geojson', data: buildingData });
+
+    map.addLayer({
+      id: 'building-3d',
+      type: 'fill-extrusion',
+      source: 'building-src',
+      paint: {
+        'fill-extrusion-height': ['get', 'height'],
+        'fill-extrusion-base': 0,
+        'fill-extrusion-color': [
+          'interpolate', ['linear'], ['get', 'height'],
+          0,    '#1A3A5C',
+          50,   '#2A5A8C',
+          100,  '#3A7AAC',
+          150,  '#4A9ACC',
+          200,  '#6ABAE0',
+          300,  '#8AD0F0',
+          400,  '#A8E0FF',
+        ],
+        'fill-extrusion-opacity': 0.82,
+        'fill-extrusion-vertical-gradient': true,
+      },
+    });
+
+    window._layers = {
+      '3d': ['building-3d'],
+      boundary: ['boundary-fill', 'boundary-line', 'boundary-label'],
+    };
+  }
+
+  function computeStats() {
+    const d = STATS_DATA;
+
+    // Overall stats
+    document.getElementById('total-count').textContent = d.total.toLocaleString();
+    document.getElementById('total-districts').textContent = d.districts.length;
+    document.getElementById('avg-height').innerHTML = d.avgH + '<span class="s-unit">m</span>';
+    document.getElementById('max-height').innerHTML = d.maxH + '<span class="s-unit">m</span>';
+
+    // Height distribution bars
+    const maxCount = Math.max(...d.heightBuckets.map(b => b.count));
+    const barColors = ['#4A90D9', '#5BA3E0', '#3A80CC', '#6BB3E8', '#2F72BA'];
+
+    document.getElementById('height-bars').innerHTML = d.heightBuckets.map((b, i) => {
+      const pct = (b.count / maxCount * 100).toFixed(1);
+      return `<div class="bar-row">
+        <span class="bar-label">${b.label}</span>
+        <div class="bar-track">
+          <div class="bar-fill" style="width:${pct}%;background:${barColors[i]}"></div>
+        </div>
+        <span class="bar-count">${b.count.toLocaleString()}</span>
+      </div>`;
+    }).join('');
+
+    // District avg height bars — sort by avg height desc
+    const sortedDistricts = [...d.districts].sort((a, b) => b.avgH - a.avgH);
+    const maxAvgH = sortedDistricts[0].avgH;
+
+    document.getElementById('district-bars').innerHTML = sortedDistricts.map((r, i) => {
+      const pct = (r.avgH / maxAvgH * 100).toFixed(1);
+      const color = DISTRICT_COLORS[r.name] || '#6A9FD8';
+      const opacity = 0.5 + (1 - i / sortedDistricts.length) * 0.5;
+      return `<div class="db-row">
+        <span class="db-name">${r.name}</span>
+        <div class="db-track">
+          <div class="db-fill" style="width:${pct}%;background:${color};opacity:${opacity}"></div>
+        </div>
+        <span class="db-val">${r.avgH}m</span>
+      </div>`;
+    }).join('');
+
+    // Pie chart — building count per district
+    const pieData = d.districts.filter(r => r.count > 0);
+    const pieTotal = pieData.reduce((a, r) => a + r.count, 0);
+    const cx = 42, cy = 42, r = 33, sw = 9;
+    const circ = 2 * Math.PI * r;
+
+    let svgParts = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(100,160,220,0.08)" stroke-width="${sw}"/>`;
+    let offset = 0;
+
+    pieData.forEach(d => {
+      const pct = d.count / pieTotal;
+      const dash = circ * pct;
+      const gap = circ - dash;
+      const color = DISTRICT_COLORS[d.name] || '#6c8ebf';
+      svgParts += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none"
+        stroke="${color}" stroke-width="${sw}"
+        stroke-dasharray="${dash.toFixed(2)} ${gap.toFixed(2)}"
+        stroke-dashoffset="${(-offset * circ).toFixed(2)}"
+        opacity="0.85"/>`;
+      offset += pct;
+    });
+
+    document.querySelector('#pie-chart svg').innerHTML = svgParts;
+    document.getElementById('pie-center-num').textContent = pieTotal.toLocaleString();
+
+    // Legend — top 6 by count
+    const topDistricts = [...pieData].slice(0, 6);
+    document.getElementById('pie-legend').innerHTML = topDistricts.map(d => {
+      const pct = (d.count / pieTotal * 100).toFixed(1);
+      const color = DISTRICT_COLORS[d.name] || '#6c8ebf';
+      return `<div class="pie-legend-item">
+        <span class="pl-dot" style="background:${color}"></span>
+        <span>${d.name}</span>
+        <span class="pl-pct">${pct}%</span>
+      </div>`;
+    }).join('');
+  }
+
+  function toggleLayer(key) {
+    const sw = document.getElementById('toggle-' + key);
+    if (!sw) return;
+    const isOn = sw.querySelector('.t-switch').classList.toggle('on');
+    const ids = window._layers && window._layers[key];
+    if (!ids) return;
+    ids.forEach(id => {
+      if (!map.getLayer(id)) return;
+      map.setLayoutProperty(id, 'visibility', isOn ? 'visible' : 'none');
+    });
+  }
+</script>
+</body>
+</html>
